@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conversor de PDF - Relatório 8135</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .header-prm {
+            background-color: #1b4332;
+            color: #ffffff;
+            width: 100%;
+            text-align: center;
+            padding: 20px 0;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        .header-prm h1 { margin: 0; font-size: 28px; letter-spacing: 1px; text-transform: uppercase; }
+        .container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 700px;
+            text-align: center;
+            flex-grow: 1;
+        }
+        h2 { color: #2c3e50; margin-top: 0; margin-bottom: 10px; }
+        p { font-size: 0.95em; color: #666; margin-bottom: 25px; }
+        .drop-zone {
+            border: 3px dashed #4CAF50;
+            border-radius: 10px;
+            padding: 50px 20px;
+            background-color: #f9fff9;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .drop-zone.dragover { background-color: #e0ffe0; border-color: #2e7d32; transform: scale(1.02); }
+        .drop-zone p { font-size: 18px; color: #2e7d32; font-weight: bold; margin: 0; }
+        .footer {
+            width: 100%;
+            background-color: #2c3e50;
+            color: #ecf0f1;
+            text-align: center;
+            padding: 15px 0;
+            margin-top: 30px;
+            font-size: 0.9em;
+        }
+        .footer strong { color: #4CAF50; }
+    </style>
+</head>
+<body>
+
+<div class="header-prm">
+    <h1>PRM 03/004 - Santiago - RS</h1>
+</div>
+
+<div class="container">
+    <h2>Extrator de Dados do Relatório Sermil SSM8135</h2>
+    <p>Arraste o arquivo PDF do relatório abaixo para gerar a planilha consolidada.</p>
+    
+    <div id="drop-zone" class="drop-zone">
+        <p id="drop-text">Arraste e solte o arquivo PDF aqui <br><br> ou clique para selecionar</p>
+        <input type="file" id="fileInput" accept="application/pdf" hidden>
+    </div>
+
+    <div id="debugLink" style="display: none; margin-top: 15px;">
+        <a href="#" onclick="document.getElementById('debugSection').style.display='block'; return false;" style="font-size: 13px; color: #2c3e50; text-decoration: underline; font-weight: bold;">[+] Exibir Texto Reconstruído (Modo Debug)</a>
+    </div>
+
+    <div id="debugSection" style="display: none; width: 100%; text-align: left; margin-top: 15px;">
+        <h3 style="font-size: 14px; color: #e74c3c; margin-bottom: 5px;">Leitura Visual da Máquina:</h3>
+        <textarea id="debugArea" style="width: 100%; height: 200px; font-family: monospace; font-size: 12px; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" readonly></textarea>
+    </div>
+</div>
+
+<div class="footer">
+    Desenvolvido por <strong>1º Ten Tamiosso (Ch PRM 03/004)</strong><br>
+    <span style="font-size: 0.8em; color: #bdc3c7;">Processamento realizado 100% no seu navegador. Nenhum dado é enviado para a internet.</span>
+</div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('fileInput');
+    const dropText = document.getElementById('drop-text');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) { handleFile(e.target.files[0]); fileInput.value = ''; }
+    });
+
+    function getVisualCoordinates(transform, viewportTransform) {
+        return {
+            x: viewportTransform[0] * transform[4] + viewportTransform[2] * transform[5] + viewportTransform[4],
+            y: viewportTransform[1] * transform[4] + viewportTransform[3] * transform[5] + viewportTransform[5]
+        };
+    }
+
+    function handleFile(file) {
+        if (file.type !== "application/pdf") { alert("Formato inválido! Envie apenas arquivos PDF."); return; }
+
+        dropText.innerHTML = `Processando <b>${file.name}</b>...<br>Aguarde.`;
+        document.getElementById('debugLink').style.display = 'none';
+        document.getElementById('debugSection').style.display = 'none';
+        
+        const reader = new FileReader();
+        reader.onload = async function() {
+            try {
+                const typedarray = new Uint8Array(this.result);
+                const results = await extractTextFromPDF(typedarray);
+                
+                document.getElementById('debugArea').value = results.debugText;
+                document.getElementById('debugLink').style.display = 'inline-block';
+
+                processReportText(results.debugText, file.name);
+                dropText.innerHTML = "Arraste e solte o arquivo PDF aqui <br><br> ou clique para selecionar";
+            } catch (error) {
+                console.error("Erro:", error);
+                alert("Ocorreu um erro técnico ao tentar decodificar o arquivo PDF.");
+                dropText.innerHTML = "Arraste e solte o arquivo PDF aqui <br><br> ou clique para selecionar";
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    async function extractTextFromPDF(pdfData) {
+        const pdf = await pdfjsLib.getDocument({data: pdfData}).promise;
+        let fullText = "";
+        
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const viewport = page.getViewport({ scale: 1.0 });
+            const content = await page.getTextContent();
+            
+            let items = content.items.map(item => {
+                let coords = getVisualCoordinates(item.transform, viewport.transform);
+                return { str: item.str.trim(), x: coords.x, y: coords.y };
+            }).filter(it => it.str !== "");
+
+            items.sort((a, b) => {
+                if (Math.abs(a.y - b.y) > 8) return a.y - b.y; 
+                return a.x - b.x; 
+            });
+
+            let lines = [];
+            let currentLine = [];
+            let currentY = null;
+
+            for (let it of items) {
+                if (currentY === null || Math.abs(it.y - currentY) <= 8) {
+                    currentLine.push(it);
+                    if (currentY === null) currentY = it.y;
+                } else {
+                    lines.push(currentLine);
+                    currentLine = [it];
+                    currentY = it.y;
+                }
+            }
+            if (currentLine.length > 0) lines.push(currentLine);
+
+            for (let line of lines) {
+                let lineStr = line.map(it => it.str).join(" ");
+                lineStr = lineStr.replace(/\s+/g, ' ').trim();
+                fullText += lineStr + "\n";
+            }
+        }
+        return { debugText: fullText };
+    }
+
+    // LÓGICA ATUALIZADA: Consolidação de Dados em Formato Matricial (Pivot)
+    function processReportText(text, originalFileName) {
+        const lines = text.split('\n');
+
+        let periodStart = "";
+        let periodEnd = "";
+        let delegacia = "";
+        let csm = "";
+        let jsm = "";
+        let municipio = "";
+        
+        const groupedData = {}; // Objeto para agrupar as informações por Município
+        const allCertTypes = new Set(); // Conjunto para identificar todas as colunas necessárias
+
+        for (let i = 0; i < lines.length; i++) {
+            let line = lines[i].trim();
+            if (!line) continue;
+
+            let lineNormalized = line.replace(/\s*\/\s*/g, '/');
+
+            if (/Página\s*\d+/i.test(line) || /^SERMIL/i.test(line) || line.replace(/\s/g, '').toUpperCase().includes("TIPODECERTIFICADOQUANTIDADE") || line.toUpperCase().includes('TOTAL')) {
+                continue;
+            }
+
+            let periodMatch = lineNormalized.match(/Per[ií]odo:\s*(\d{2}\/\d{2}\/\d{4})\s*[aàAÀ]\s*(\d{2}\/\d{2}\/\d{4})/i);
+            if (periodMatch) {
+                periodStart = periodMatch[1];
+                periodEnd = periodMatch[2];
+                continue;
+            }
+
+            let delMatch = line.match(/DELEGACIA\s*NR\s*(\d+)/i);
+            if (delMatch) {
+                delegacia = delMatch[1];
+                continue;
+            }
+
+            let jsmMatch = lineNormalized.match(/JSM:\s*(\d+)\/(\d+)\s*[-|]\s*(.+)/i);
+            if (jsmMatch) {
+                csm = jsmMatch[1];
+                jsm = jsmMatch[2];
+                municipio = jsmMatch[3].replace(/TIPO DE CERTIFICADO/i, '').replace(/QUANTIDADE/i, '').trim();
+                continue;
+            }
+
+            let certMatch = line.match(/CERTIFICADO\s+DE.+?\((.*?)\)/i);
+            if (certMatch) {
+                let certSigla = certMatch[1].trim(); 
+                allCertTypes.add(certSigla); // Registra que esse certificado existe no relatório
+                
+                let remainingLine = line.substring(certMatch.index + certMatch[0].length).replace(/\|/g, '').replace(/TOTAL/gi, '').trim();
+                let possibleNumbers = remainingLine.split(/\s+/).filter(n => !isNaN(n) && n !== '');
+                
+                if (possibleNumbers.length > 0 && delegacia && csm && jsm) {
+                    let qty = parseInt(possibleNumbers[0], 10);
+                    
+                    // Cria uma chave única para agrupar os dados da JSM
+                    let key = `${delegacia}_${csm}_${jsm}_${municipio}`;
+                    
+                    if (!groupedData[key]) {
+                        groupedData[key] = { delegacia, csm, jsm, municipio, certs: {} };
+                    }
+                    
+                    groupedData[key].certs[certSigla] = qty;
+                }
+            }
+        }
+
+        // Ordena alfabeticamente os tipos de certificados encontrados (CAM, CDI, CI...)
+        let certColumns = Array.from(allCertTypes).sort();
+
+        if (Object.keys(groupedData).length === 0) {
+            alert("Nenhum dado válido foi encontrado.\nVerifique o Modo Debug para ver como o texto foi lido.");
+            return;
+        }
+
+        // Montagem do Arquivo CSV Final (com BOM para acentuação)
+        let csvContent = "\uFEFF";
+        csvContent += `Período inicial:; ${periodStart}; Período final:; ${periodEnd};\n`;
+        
+        // Constrói o cabeçalho de forma dinâmica
+        let header = `Delegacia Nr; CSM; JSM; MUNICÍPIO; ` + certColumns.join('; ') + `; TOTAL DA JSM;\n`;
+        csvContent += header;
+
+        // Constrói as linhas cruzando os dados
+        for (let key in groupedData) {
+            let row = groupedData[key];
+            let rowString = `${row.delegacia}; ${row.csm}; ${row.jsm}; ${row.municipio};`;
+            
+            let totalJsm = 0;
+            // Varre as colunas de certificados. Se a JSM possuir a quantidade, insere. Se não, insere zero.
+            for (let cert of certColumns) {
+                let qty = row.certs[cert] || 0; 
+                totalJsm += qty;
+                rowString += ` ${qty};`;
+            }
+            // Adiciona o total daquela JSM no fim da linha
+            rowString += ` ${totalJsm};\n`;
+            
+            csvContent += rowString;
+        }
+
+        let safeFileName = originalFileName.replace('.pdf', '');
+        
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        
+        link.setAttribute("href", url);
+        link.setAttribute("download", `Processado_Matricial_${safeFileName}.csv`);
+        link.style.visibility = 'hidden';
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+</script>
+
+</body>
+</html>
